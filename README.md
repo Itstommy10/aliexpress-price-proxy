@@ -103,7 +103,13 @@ PriceBuddy 1.1.3 and later can send a store's pages through a scraper provider.
    | Each request costs money | Off |
 
 2. Edit your AliExpress store, pick **Custom fetch API** as the scraper service,
-   and set the title, price and image strategies to **Schema.org**.
+   and set the title, price, image and availability strategies to
+   **Schema.org**.
+
+PriceBuddy saves each price in the store currency without converting it, so
+set `ALIEXPRESS_CURRENCY` to the currency of your AliExpress store, or add
+`currency=USD` (with your store currency) to **Extra params**. If you change the
+store currency instead, prices saved before are not converted.
 
 Products keep their normal AliExpress URLs. If PriceBuddy and the proxy run in
 the same Docker network, use the service name as the host, eg
