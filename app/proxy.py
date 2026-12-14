@@ -45,6 +45,10 @@ FIELDS = ",".join([
 # The API refuses calls closer than about a second apart (ApiCallLimit).
 MIN_SECONDS_BETWEEN_CALLS = float(os.environ.get("MIN_SECONDS_BETWEEN_CALLS", "1.1"))
 
+# Even spaced calls are sometimes refused with a short ban; wait it out and retry.
+RATE_LIMIT_RETRIES = 2
+RATE_LIMIT_BAN = re.compile(r"ban will last (\d+) second", re.I)
+
 ALIEXPRESS_HOST = re.compile(r"(^|\.)aliexpress\.(com|us|ru)$")
 
 log = logging.getLogger("aliexpress-price-proxy")
@@ -145,20 +149,47 @@ class AliExpressClient:
         })
 
         with self._lock:
-            wait = MIN_SECONDS_BETWEEN_CALLS - (self._clock() - self._last_call)
-            if wait > 0:
-                self._sleep(wait)
-            try:
-                with self._opener(request, timeout=self.config.timeout) as response:
-                    data = json.loads(response.read().decode("utf-8"))
-            except urllib.error.HTTPError as error:
-                raise ProxyError(502, f"AliExpress API answered HTTP {error.code}") from error
-            except (urllib.error.URLError, TimeoutError, ValueError) as error:
-                raise ProxyError(502, f"AliExpress API could not be read: {error}") from error
-            finally:
-                self._last_call = self._clock()
+            for attempt in range(RATE_LIMIT_RETRIES + 1):
+                data = self._send(request, body if attempt == 0 else self._resign(parameters))
+                ban = self._rate_limit_ban(data)
+                if ban is None or attempt == RATE_LIMIT_RETRIES:
+                    break
+                log.info("product %s: rate limited, retrying in %.1f s", pid, ban)
+                self._sleep(ban)
 
         return self._parse(data, pid, parameters["target_currency"])
+
+    def _send(self, request: urllib.request.Request, body: bytes) -> dict:
+        """One call, at least MIN_SECONDS_BETWEEN_CALLS after the previous one. Hold self._lock."""
+        request.data = body
+        wait = MIN_SECONDS_BETWEEN_CALLS - (self._clock() - self._last_call)
+        if wait > 0:
+            self._sleep(wait)
+        try:
+            with self._opener(request, timeout=self.config.timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            raise ProxyError(502, f"AliExpress API answered HTTP {error.code}") from error
+        except (urllib.error.URLError, TimeoutError, ValueError) as error:
+            raise ProxyError(502, f"AliExpress API could not be read: {error}") from error
+        finally:
+            self._last_call = self._clock()
+
+    def _resign(self, parameters: dict[str, str]) -> bytes:
+        """The same call with a new timestamp and signature."""
+        parameters = {name: value for name, value in parameters.items() if name != "sign"}
+        parameters["timestamp"] = str(int(time.time() * 1000))
+        parameters["sign"] = sign(self.config.app_secret, parameters)
+        return urllib.parse.urlencode(parameters).encode()
+
+    @staticmethod
+    def _rate_limit_ban(data: dict) -> float | None:
+        """Seconds to wait when the API refused the call for its rate limit, else None."""
+        error = data.get("error_response") if isinstance(data, dict) else None
+        if not error or error.get("code") != "ApiCallLimit":
+            return None
+        match = RATE_LIMIT_BAN.search(str(error.get("msg", "")) + " " + str(error.get("sub_msg", "")))
+        return (int(match.group(1)) if match else 1) + 0.5
 
     @staticmethod
     def _parse(data: dict, pid: str, currency: str) -> dict:

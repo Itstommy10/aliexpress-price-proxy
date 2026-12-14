@@ -52,6 +52,18 @@ class FakeOpener:
         return FakeResponse(json.dumps(self.body).encode())
 
 
+class SequenceOpener(FakeOpener):
+    def __init__(self, bodies):
+        super().__init__(None)
+        self.queue = list(bodies)
+        self.bodies = []
+
+    def __call__(self, request, timeout=None):
+        self.requests.append(request)
+        self.bodies.append(request.data.decode())
+        return FakeResponse(json.dumps(self.queue.pop(0)).encode())
+
+
 def config(**overrides):
     values = dict(app_key="12345", app_secret="secret", tracking_id="my-tracking", currency="EUR", language="IT", country="IT")
     values.update(overrides)
@@ -135,6 +147,26 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(proxy.ProxyError) as caught:
             proxy.AliExpressClient(config(), opener=FakeOpener(urllib.error.URLError("down"))).product("1")
         self.assertEqual(caught.exception.status, 502)
+
+    def test_a_rate_limit_ban_is_waited_out(self):
+        limited = {"error_response": {"code": "ApiCallLimit", "msg": "Api access frequency exceeds the limit. this ban will last 1 seconds"}}
+        opener = SequenceOpener([limited, api_body()])
+        slept = []
+        product = proxy.AliExpressClient(config(), opener=opener, sleep=slept.append).product("1")
+
+        self.assertEqual(product["price"], "108.69")
+        self.assertEqual(len(opener.requests), 2)
+        self.assertIn(1.5, slept)
+        first, second = (dict(urllib.parse.parse_qsl(r)) for r in opener.bodies)
+        self.assertEqual(second["sign"], proxy.sign("secret", {k: v for k, v in second.items() if k != "sign"}))
+
+    def test_a_rate_limit_that_lasts_fails(self):
+        limited = {"error_response": {"code": "ApiCallLimit", "msg": "this ban will last 1 seconds"}}
+        opener = SequenceOpener([limited] * 5)
+        with self.assertRaises(proxy.ProxyError) as caught:
+            proxy.AliExpressClient(config(), opener=opener, sleep=lambda s: None).product("1")
+        self.assertIn("ApiCallLimit", caught.exception.message)
+        self.assertEqual(len(opener.requests), proxy.RATE_LIMIT_RETRIES + 1)
 
     def test_calls_are_spaced(self):
         now = [100.0]
