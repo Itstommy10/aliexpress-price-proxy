@@ -1,0 +1,15 @@
+services:
+  aliexpress-proxy:
+    image: ghcr.io/itstommy10/aliexpress-price-proxy:latest
+    restart: unless-stopped
+    ports:
+      - "5005:5005"
+    environment:
+      ALIEXPRESS_APP_KEY: ${ALIEXPRESS_APP_KEY}
+      ALIEXPRESS_APP_SECRET: ${ALIEXPRESS_APP_SECRET}
+      ALIEXPRESS_TRACKING_ID: ${ALIEXPRESS_TRACKING_ID}
+      ALIEXPRESS_CURRENCY: ${ALIEXPRESS_CURRENCY:-EUR}
+      ALIEXPRESS_LANGUAGE: ${ALIEXPRESS_LANGUAGE:-EN}
+      ALIEXPRESS_COUNTRY: ${ALIEXPRESS_COUNTRY:-}
+      # Optional: require ?key=... or "Authorization: Bearer ..." on every request.
+      PROXY_API_KEY: ${PROXY_API_KEY:-}
