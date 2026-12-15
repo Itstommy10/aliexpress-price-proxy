@@ -112,9 +112,9 @@ set `ALIEXPRESS_CURRENCY` to the currency of your AliExpress store, or add
 store currency instead, prices saved before are not converted.
 
 PriceBuddy caches scraped pages (12 hours by default), and the container
-currency is not part of its cache key. After changing `ALIEXPRESS_CURRENCY`,
-recreate this container first, then run `php artisan cache:clear` in the
-PriceBuddy container. For AliExpress stores with
+currency is not part of its cache key. To change the currency later, do not
+change `ALIEXPRESS_CURRENCY`: add `currency` to **Extra params** or to the store
+options instead, which is part of the cache key. For AliExpress stores with
 different currencies, add `currency` to **Allowed store options** and set
 `currency=...` in the provider options of each store, not in **Extra params**.
 
