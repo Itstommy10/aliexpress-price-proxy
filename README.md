@@ -111,6 +111,12 @@ set `ALIEXPRESS_CURRENCY` to the currency of your AliExpress store, or add
 `currency=USD` (with your store currency) to **Extra params**. If you change the
 store currency instead, prices saved before are not converted.
 
+PriceBuddy caches scraped pages (12 hours by default), and the container
+currency is not part of its cache key. After changing `ALIEXPRESS_CURRENCY`, run
+`php artisan cache:clear` in the PriceBuddy container. For AliExpress stores with
+different currencies, add `currency` to **Allowed store options** and set
+`currency=...` in the provider options of each store, not in **Extra params**.
+
 Products keep their normal AliExpress URLs. If PriceBuddy and the proxy run in
 the same Docker network, use the service name as the host, eg
 `http://aliexpress-proxy:5005/product`.
