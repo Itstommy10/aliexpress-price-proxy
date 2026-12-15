@@ -113,8 +113,9 @@ store currency instead, prices saved before are not converted.
 
 PriceBuddy caches scraped pages (12 hours by default), and the container
 currency is not part of its cache key. To change the currency later, do not
-change `ALIEXPRESS_CURRENCY`: add `currency` to **Extra params** or to the store
-options instead, which is part of the cache key. For AliExpress stores with
+change `ALIEXPRESS_CURRENCY`: add `currency` to **Extra params**, or set it in
+the store options with `currency` in **Allowed store options**. It is part of
+the cache key. For AliExpress stores with
 different currencies, add `currency` to **Allowed store options** and set
 `currency=...` in the provider options of each store, not in **Extra params**.
 
